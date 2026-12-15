@@ -83,6 +83,7 @@ const billDeskRoutes = require("./billdesk.routes");
 const eventRoutes = require("./event.routes");
 const gatePassRoutes = require("./gatepass.routes");
 const communicationRoutes = require("./communication.routes");
+const homeworkRoutes = require("./homework.routes");
 
 
 router.use("/auth", authRoutes);
@@ -101,6 +102,7 @@ router.use("/billdesk", billDeskRoutes);
 router.use("/event", eventRoutes);
 router.use("/gate-pass", gatePassRoutes);
 router.use("/communications", communicationRoutes);
+router.use("/homework", homeworkRoutes);
 
 // ─── Protected routes (add more groups below as you build them) ────────────────
 // router.use("/employees",  auth(), require("./employee.routes"));
