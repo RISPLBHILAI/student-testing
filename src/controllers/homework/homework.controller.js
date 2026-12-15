@@ -557,10 +557,6 @@ const getStudentHomework = async (req, res) => {
                AND semester_id = ?
                AND session = ?
                AND is_active = 1
-               AND (
-                    section_id IS NULL
-                    OR section_id = ?
-               )
              ORDER BY assigned_date DESC, id DESC`,
             [
                 academic.college_id,
@@ -568,7 +564,6 @@ const getStudentHomework = async (req, res) => {
                 academic.branch_id,
                 academic.semester_id,
                 academic.session,
-                academic.section_id,
             ]
         );
 
@@ -650,10 +645,7 @@ const getStudentHomeworkById = async (req, res) => {
                AND semester_id = ?
                AND session = ?
                AND is_active = 1
-               AND (
-                    section_id IS NULL
-                    OR section_id = ?
-               )
+               
              LIMIT 1`,
             [
                 homeworkId,
@@ -662,7 +654,6 @@ const getStudentHomeworkById = async (req, res) => {
                 academic.branch_id,
                 academic.semester_id,
                 academic.session,
-                academic.section_id,
             ]
         );
 
