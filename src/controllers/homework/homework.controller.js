@@ -510,15 +510,21 @@ const updateHomeworkStatus = async (req, res) => {
 
 const getStudentHomework = async (req, res) => {
     try {
+        console.log("[getStudentHomework] Request received");
+
         const studentId = getUserId(req);
+        console.log("[getStudentHomework] studentId:", studentId);
 
         if (!studentId) {
+            console.log("[getStudentHomework] Authentication failed");
             return failure(res, 401, "Authentication required.");
         }
 
         const academic = await getStudentAcademicContext(studentId);
+        console.log("[getStudentHomework] academic context:", academic);
 
         if (!academic) {
+            console.log("[getStudentHomework] Academic context not found for studentId:", studentId);
             return failure(
                 res,
                 404,
@@ -566,12 +572,16 @@ const getStudentHomework = async (req, res) => {
             ]
         );
 
+        console.log("[getStudentHomework] homework count:", rows ? rows.length : 0);
+
         return success(res, "Student homework fetched successfully.", {
             academic,
             homework: rows,
         });
 
     } catch (error) {
+        console.log("[getStudentHomework] ERROR:", error.message);
+        console.log(error.stack);
         logger.error("Get student homework error:", error);
         return failure(res, 500, "Unable to fetch student homework.");
     }
@@ -586,20 +596,27 @@ const getStudentHomework = async (req, res) => {
 
 const getStudentHomeworkById = async (req, res) => {
     try {
+        console.log("[getStudentHomeworkById] Request received, params.id:", req.params.id);
+
         const studentId = getUserId(req);
         const homeworkId = Number(req.params.id);
+        console.log("[getStudentHomeworkById] studentId:", studentId, "homeworkId:", homeworkId);
 
         if (!studentId) {
+            console.log("[getStudentHomeworkById] Authentication failed");
             return failure(res, 401, "Authentication required.");
         }
 
         if (!Number.isInteger(homeworkId) || homeworkId <= 0) {
+            console.log("[getStudentHomeworkById] Invalid homework ID:", req.params.id);
             return failure(res, 400, "Invalid homework ID.");
         }
 
         const academic = await getStudentAcademicContext(studentId);
+        console.log("[getStudentHomeworkById] academic context:", academic);
 
         if (!academic) {
+            console.log("[getStudentHomeworkById] Academic context not found for studentId:", studentId);
             return failure(
                 res,
                 404,
@@ -649,9 +666,14 @@ const getStudentHomeworkById = async (req, res) => {
             ]
         );
 
+        console.log("[getStudentHomeworkById] rows found:", rows ? rows.length : 0);
+
         if (!rows || rows.length === 0) {
+            console.log("[getStudentHomeworkById] Homework not found, homeworkId:", homeworkId);
             return failure(res, 404, "Homework not found.");
         }
+
+        console.log("[getStudentHomeworkById] Success, homeworkId:", homeworkId);
 
         return success(
             res,
@@ -660,6 +682,8 @@ const getStudentHomeworkById = async (req, res) => {
         );
 
     } catch (error) {
+        console.log("[getStudentHomeworkById] ERROR:", error.message);
+        console.log(error.stack);
         logger.error("Get student homework by ID error:", error);
         return failure(res, 500, "Unable to fetch homework details.");
     }
