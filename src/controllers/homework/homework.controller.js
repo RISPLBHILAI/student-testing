@@ -6,6 +6,8 @@ const {
     sendError,
 } = require("../../../../shared/utils/response");
 
+const HOMEWORK_BASE_URL = "http://54.226.68.141/erp/adminpanel/homework/";
+
 /*
 |--------------------------------------------------------------------------
 | Response helpers
@@ -29,6 +31,32 @@ const failure = (res, statusCode, message) => {
 const getUserId = (req) => {
     return req.user?.user_id || null;
 };
+
+const buildAttachmentUrls = (attachments) => {
+    let list = attachments;
+
+    if (typeof list === "string") {
+        try {
+            list = JSON.parse(list);
+        } catch {
+            return [];
+        }
+    }
+
+    if (!Array.isArray(list)) return [];
+
+    return list.map((file) => ({
+        ...file,
+        url: file?.file_name
+            ? `${HOMEWORK_BASE_URL}${String(file.file_name).replace(/^\/+/, "")}`
+            : null,
+    }));
+};
+
+const withAttachmentUrls = (row) => ({
+    ...row,
+    attachments: buildAttachmentUrls(row.attachments),
+});
 
 const parseAttachments = (attachments) => {
     if (attachments == null) return [];
@@ -357,7 +385,11 @@ const getTeacherHomework = async (req, res) => {
             [teacherId]
         );
 
-        return success(res, "Teacher homework fetched successfully.", rows);
+        return success(
+            res,
+            "Teacher homework fetched successfully.",
+            rows.map(withAttachmentUrls)
+        );
 
     } catch (error) {
         logger.error("Get teacher homework error:", error);
@@ -571,7 +603,7 @@ const getStudentHomework = async (req, res) => {
 
         return success(res, "Student homework fetched successfully.", {
             academic,
-            homework: rows,
+            homework: rows.map(withAttachmentUrls),
         });
 
     } catch (error) {
@@ -669,7 +701,7 @@ const getStudentHomeworkById = async (req, res) => {
         return success(
             res,
             "Homework details fetched successfully.",
-            rows[0]
+            withAttachmentUrls(rows[0])
         );
 
     } catch (error) {
