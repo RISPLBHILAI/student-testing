@@ -84,6 +84,8 @@ const eventRoutes = require("./event.routes");
 const gatePassRoutes = require("./gatepass.routes");
 const communicationRoutes = require("./communication.routes");
 const homeworkRoutes = require("./homework.routes");
+const leaveRoutes = require("./leave.routes");
+const feedbackRoutes = require("./feedback.routes");
 
 
 router.use("/auth", authRoutes);
@@ -103,6 +105,8 @@ router.use("/event", eventRoutes);
 router.use("/gate-pass", gatePassRoutes);
 router.use("/communications", communicationRoutes);
 router.use("/homework", homeworkRoutes);
+router.use("/leave", leaveRoutes);
+router.use("/feedbacks", feedbackRoutes);
 
 // ─── Protected routes (add more groups below as you build them) ────────────────
 // router.use("/employees",  auth(), require("./employee.routes"));
