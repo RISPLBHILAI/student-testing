@@ -151,7 +151,7 @@ const formatLeave = (row, withTimeline = false) => {
 const getUsedDays = async (studentId, year) => {
   const [rows] = await db.query(
     `SELECT COALESCE(SUM(total_days), 0) AS used
-     FROM leave_requests
+     FROM student_leave_requests
      WHERE student_id = ?
        AND YEAR(start_date) = ?
        AND status IN ('Pending', 'Approved')`,
@@ -243,7 +243,7 @@ const createLeave = async (req, res) => {
     // 2. Check overlapping leave applications
     const [overlap] = await db.query(
       `SELECT id
-       FROM leave_requests
+       FROM student_leave_requests
        WHERE student_id = ?
          AND status IN ('Pending', 'Approved')
          AND start_date <= ?
@@ -262,7 +262,7 @@ const createLeave = async (req, res) => {
 
     // 3. Insert leave application
     const [result] = await db.query(
-      `INSERT INTO leave_requests
+      `INSERT INTO student_leave_requests
         (student_id, start_date, end_date, total_days, reason)
        VALUES (?, ?, ?, ?, ?)`,
       [studentId, startDate, endDate, totalDays, reason]
@@ -271,7 +271,7 @@ const createLeave = async (req, res) => {
     // 4. Fetch inserted record
     const [rows] = await db.query(
       `SELECT ${LEAVE_COLUMNS}
-       FROM leave_requests
+       FROM student_leave_requests
        WHERE id = ?`,
       [result.insertId]
     );
@@ -359,7 +359,7 @@ const getStudentLeaves = async (req, res) => {
 
     const [rows] = await db.query(
       `SELECT ${LEAVE_COLUMNS}
-       FROM leave_requests
+       FROM student_leave_requests
        WHERE ${where}
        ORDER BY created_at DESC, id DESC`,
       params
@@ -393,7 +393,7 @@ const getStudentLeaveById = async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT ${LEAVE_COLUMNS}
-       FROM leave_requests
+       FROM student_leave_requests
        WHERE id = ? AND student_id = ?`,
       [id, studentId]
     );
@@ -433,7 +433,7 @@ const cancelLeave = async (req, res) => {
 
   try {
     const [result] = await db.query(
-      `UPDATE leave_requests
+      `UPDATE student_leave_requests
        SET status = 'Cancelled'
        WHERE id = ?
          AND student_id = ?
@@ -444,7 +444,7 @@ const cancelLeave = async (req, res) => {
     if (result.affectedRows === 0) {
       const [existing] = await db.query(
         `SELECT status
-         FROM leave_requests
+         FROM student_leave_requests
          WHERE id = ? AND student_id = ?`,
         [id, studentId]
       );
@@ -462,7 +462,7 @@ const cancelLeave = async (req, res) => {
 
     const [rows] = await db.query(
       `SELECT ${LEAVE_COLUMNS}
-       FROM leave_requests
+       FROM student_leave_requests
        WHERE id = ?`,
       [id]
     );

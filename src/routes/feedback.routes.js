@@ -6,7 +6,6 @@ const {
     getFeedbacks,
     createFeedback,
     deleteFeedback,
-    updateFeedbackStatus,
 } = require("../controllers/complaint/feedback.controller");
 
 const { auth } = require("../../../shared/middlewares/auth");
@@ -19,8 +18,5 @@ router.post("/", auth(), createFeedback);
 
 // Delete pending feedback
 router.delete("/:id", auth(), deleteFeedback);
-
-// Update feedback status
-router.patch("/:id/status", auth(), updateFeedbackStatus);
 
 module.exports = router;

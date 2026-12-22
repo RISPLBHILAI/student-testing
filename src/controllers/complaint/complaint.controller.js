@@ -41,7 +41,7 @@ const formatComplaint = (complaint, departmentName) => ({
     status: complaint.status,
     priority: complaint.priority || '',
     resolver_department: departmentName,
-    resolution_remarks: complaint.resolution_remarks || null,
+    resolution_remarks: complaint.resolver_department_remark || null,
     can_delete: complaint.status === 'Pending',
     created_at: complaint.created_at,
 });
@@ -111,7 +111,7 @@ async function getComplaints(req, res) {
                 created_at,
                 updated_at
             FROM scp_student_complaint_file 
-            WHERE active_status = 1 AND created_by = ?
+            WHERE active_status = 1 AND type = 'Complaint' AND created_by = ?
             ORDER BY id DESC`,
             [studentId]
         );
@@ -151,9 +151,9 @@ async function getComplaintDetails(req, res) {
             `SELECT
                 id, complaint_id, complaint_title, complaint_description,
                 complaint_category, resolver_department_id, status, priority,
-                created_at, resolution_remarks
+                created_at, resolver_department_remark
              FROM scp_student_complaint_file
-             WHERE id = ? AND created_by = ? AND active_status = 1`,
+             WHERE id = ? AND type = 'Complaint' AND created_by = ? AND active_status = 1`,
             [parseInt(id), studentId]
         );
 
@@ -185,7 +185,7 @@ async function deleteComplaint(req, res) {
 
         const [checkRows] = await db.query(
             `SELECT id, status FROM scp_student_complaint_file
-             WHERE id = ? AND created_by = ? AND active_status = 1`,
+             WHERE id = ? AND type = 'Complaint' AND created_by = ? AND active_status = 1`,
             [parseInt(id), studentId]
         );
 
@@ -264,7 +264,7 @@ async function getStats(req, res) {
                 SUM(CASE WHEN status = 'InProgress' THEN 1 ELSE 0 END) as inProgress,
                 SUM(CASE WHEN status = 'Resolved' THEN 1 ELSE 0 END) as resolved
              FROM scp_student_complaint_file
-             WHERE active_status = 1 AND created_by = ?`,
+             WHERE active_status = 1 AND type = 'Complaint' AND created_by = ?`,
             [studentId]
         );
 

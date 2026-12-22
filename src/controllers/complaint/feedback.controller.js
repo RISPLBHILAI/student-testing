@@ -1,272 +1,172 @@
-
 const db = require("../../../../shared/db/mysql");
 const logger = require("../../../../shared/utils/logger");
+const { sendSuccess, sendError } = require("../../../../shared/utils/response");
 
-const {
-    sendSuccess,
-    sendError,
-} = require("../../../../shared/utils/response");
+// Feedback lives in the same table as complaints, distinguished by type.
+const TABLE = "scp_student_complaint_file";
+const TYPE = "Feedback";
 
-// --------------------------------------------------
-// Response helpers
-// --------------------------------------------------
+// Must match the complaint_category enum on the table
+const CATEGORIES = [
+    "Fees", "Attendance", "Hostel", "Admission", "Library",
+    "Transport", "Academic", "Exams", "Other", "Infrastructure",
+];
 
-const success = (res, message, data = {}) => {
-    return sendSuccess(res, data, message);
+// Generate unique feedback ID (same format as complaints, FDB prefix)
+const generateFeedbackID = () => {
+    const now = new Date();
+    const dateTime = now.getFullYear().toString() +
+        String(now.getMonth() + 1).padStart(2, '0') +
+        String(now.getDate()).padStart(2, '0') +
+        String(now.getHours()).padStart(2, '0') +
+        String(now.getMinutes()).padStart(2, '0') +
+        String(now.getSeconds()).padStart(2, '0');
+    const random = Math.floor(1000 + Math.random() * 9000);
+    return `FDB-${dateTime}-${random}`;
 };
 
-const failure = (res, statusCode, message) => {
-    return sendError(res, message, statusCode);
+// Get current datetime in MySQL format
+const getCurrentDateTime = () => {
+    return new Date().toISOString().slice(0, 19).replace('T', ' ');
 };
 
-// --------------------------------------------------
-// Common helpers
-// --------------------------------------------------
+const formatFeedback = (row) => ({
+    id: row.id,
+    feedback_id: row.complaint_id,
+    category: row.complaint_category,
+    subcategory: row.subcategory,
+    description: row.complaint_description,
+    status: row.status,
+    response: row.resolver_department_remark || null,
+    resolved_at: row.resolved_datetime,
+    can_delete: row.status === 'Pending',
+    created_at: row.created_at,
+});
 
-const getUserId = (req) => {
-    return req.user?.user_id || null;
-};
-
-const validateFeedbackInput = (body) => {
-    const { category, description } = body || {};
-
-    if (
-        !category ||
-        typeof description !== "string" ||
-        !description.trim()
-    ) {
-        throw new Error("Category and description are required.");
-    }
-};
-
-// ==================================================
-// 1. GET ALL FEEDBACKS
-// ==================================================
 // GET /feedbacks
-
-const getFeedbacks = async (req, res) => {
+async function getFeedbacks(req, res) {
     try {
-        const userId = getUserId(req);
+        const studentId = req.user.user_id;
 
-        if (!userId) {
-            return failure(res, 401, "Authentication required.");
-        }
+        logger.info(`[Feedback] Fetching feedbacks for student: ${studentId}`);
 
         const [rows] = await db.query(
-            `SELECT *
-             FROM feedbacks
-             ORDER BY id DESC`
+            `SELECT id, complaint_id, complaint_category, subcategory,
+                    complaint_description, status, resolver_department_remark,
+                    resolved_datetime, created_at
+             FROM ${TABLE}
+             WHERE type = ? AND active_status = 1 AND created_by = ?
+             ORDER BY id DESC`,
+            [TYPE, studentId]
         );
 
-        const feedbacks = rows.map((row) => ({
-            ...row,
-            created_at: row.created_at
-                ? new Date(row.created_at).toISOString()
-                : null,
-            can_delete: row.status === "pending",
-        }));
+        const feedbacks = rows.map(formatFeedback);
 
-        return success(
-            res,
-            "Feedbacks fetched successfully.",
-            { feedbacks }
-        );
+        return sendSuccess(res, {
+            feedbacks,
+            count: feedbacks.length,
+        }, 'Feedbacks fetched successfully');
 
-    } catch (error) {
-        logger.error("Get feedbacks error:", error);
-        return failure(res, 500, "Unable to fetch feedbacks.");
+    } catch (err) {
+        logger.error(`[Feedback] getFeedbacks error: ${err.message}`);
+        return sendError(res, 'Unable to fetch feedbacks. Please try again.', 500);
     }
-};
+}
 
-// ==================================================
-// 2. CREATE FEEDBACK
-// ==================================================
 // POST /feedbacks
-
-const createFeedback = async (req, res) => {
+async function createFeedback(req, res) {
     try {
-        const userId = getUserId(req);
+        const studentId = req.user.user_id;
+        const { category, subcategory, description } = req.body || {};
 
-        if (!userId) {
-            return failure(res, 401, "Authentication required.");
+        logger.info(`[Feedback] Creating feedback for student: ${studentId}`);
+
+        if (!category || !CATEGORIES.includes(category)) {
+            return sendError(res, `Category must be one of: ${CATEGORIES.join(', ')}`, 400);
         }
 
-        validateFeedbackInput(req.body);
+        if (typeof description !== 'string' || !description.trim()) {
+            return sendError(res, 'Feedback description is required', 400);
+        }
 
-        const {
-            category,
-            description,
-            subcategory,
-        } = req.body;
+        if (description.trim().length > 1000) {
+            return sendError(res, 'Description cannot exceed 1000 characters', 400);
+        }
+
+        if (subcategory !== undefined && subcategory !== null &&
+            (typeof subcategory !== 'string' || subcategory.length > 150)) {
+            return sendError(res, 'Subcategory must be text up to 150 characters', 400);
+        }
+
+        const feedbackId = generateFeedbackID();
+        const dateTime = getCurrentDateTime();
 
         const [result] = await db.query(
-            `INSERT INTO feedbacks
-                (category, subcategory, description)
-             VALUES (?, ?, ?)`,
-            [
-                category,
-                subcategory || null,
-                description.trim(),
-            ]
+            `INSERT INTO ${TABLE}
+             (complaint_id, complaint_title, complaint_description, complaint_category,
+              subcategory, type, status, priority, created_at, created_by, active_status)
+             VALUES (?, '', ?, ?, ?, ?, 'Pending', '', ?, ?, 1)`,
+            [feedbackId, description.trim(), category, subcategory?.trim() || null, TYPE, dateTime, studentId]
         );
 
-        const feedbackId =
-            "FDB" + String(result.insertId).padStart(5, "0");
+        logger.info(`[Feedback] Feedback created for student: ${studentId}, feedback_id: ${feedbackId}`);
 
-        await db.query(
-            `UPDATE feedbacks
-             SET feedback_id = ?
-             WHERE id = ?`,
-            [feedbackId, result.insertId]
-        );
+        return sendSuccess(res, {
+            id: result.insertId,
+            feedback_id: feedbackId,
+        }, 'Feedback submitted successfully');
 
-        return success(
-            res,
-            "Feedback submitted successfully.",
-            {
-                id: result.insertId,
-                feedback_id: feedbackId,
-            }
-        );
-
-    } catch (error) {
-        logger.error("Create feedback error:", error);
-
-        if (error.message.includes("required")) {
-            return failure(res, 400, error.message);
-        }
-
-        return failure(res, 500, "Unable to submit feedback.");
+    } catch (err) {
+        logger.error(`[Feedback] createFeedback error: ${err.message}`);
+        return sendError(res, 'Unable to submit feedback. Please try again.', 500);
     }
-};
+}
 
-// ==================================================
-// 3. DELETE FEEDBACK
-// ==================================================
-// DELETE /feedbacks/:id
-// Only pending feedback can be deleted.
-
-const deleteFeedback = async (req, res) => {
+// DELETE /feedbacks/:id  (soft delete, pending only)
+async function deleteFeedback(req, res) {
     try {
-        const userId = getUserId(req);
-        const feedbackId = Number(req.params.id);
+        const studentId = req.user.user_id;
+        const id = Number(req.params.id);
 
-        if (!userId) {
-            return failure(res, 401, "Authentication required.");
+        if (!Number.isInteger(id) || id <= 0) {
+            return sendError(res, 'Invalid feedback ID', 400);
         }
 
-        if (!Number.isInteger(feedbackId) || feedbackId <= 0) {
-            return failure(res, 400, "Invalid feedback ID.");
-        }
+        logger.info(`[Feedback] Deleting feedback. ID: ${id}, student: ${studentId}`);
 
         const [rows] = await db.query(
-            `SELECT *
-             FROM feedbacks
-             WHERE id = ?
-             LIMIT 1`,
-            [feedbackId]
+            `SELECT id, status FROM ${TABLE}
+             WHERE id = ? AND type = ? AND created_by = ? AND active_status = 1`,
+            [id, TYPE, studentId]
         );
 
-        if (!rows || rows.length === 0) {
-            return failure(res, 404, "Feedback not found.");
+        if (rows.length === 0) {
+            return sendError(res, 'Feedback not found', 404);
         }
 
-        if (rows[0].status !== "pending") {
-            return failure(
-                res,
-                403,
-                "This feedback is being processed."
-            );
+        if (rows[0].status !== 'Pending') {
+            return sendError(res, 'Only pending feedback can be deleted', 400);
         }
 
         await db.query(
-            `DELETE FROM feedbacks
+            `UPDATE ${TABLE}
+             SET active_status = 0, deleted_at = ?, deleted_by = ?
              WHERE id = ?`,
-            [feedbackId]
+            [getCurrentDateTime(), studentId, id]
         );
 
-        return success(
-            res,
-            "Feedback deleted successfully."
-        );
+        logger.info(`[Feedback] Feedback deleted. ID: ${id}, student: ${studentId}`);
 
-    } catch (error) {
-        logger.error("Delete feedback error:", error);
-        return failure(res, 500, "Unable to delete feedback.");
+        return sendSuccess(res, { id }, 'Feedback deleted successfully');
+
+    } catch (err) {
+        logger.error(`[Feedback] deleteFeedback error: ${err.message}`);
+        return sendError(res, 'Failed to delete feedback. Please try again.', 500);
     }
-};
-
-// ==================================================
-// 4. UPDATE FEEDBACK STATUS
-// ==================================================
-// PATCH /feedbacks/:id/status
-
-const updateFeedbackStatus = async (req, res) => {
-    try {
-        const userId = getUserId(req);
-        const feedbackId = Number(req.params.id);
-
-        if (!userId) {
-            return failure(res, 401, "Authentication required.");
-        }
-
-        if (!Number.isInteger(feedbackId) || feedbackId <= 0) {
-            return failure(res, 400, "Invalid feedback ID.");
-        }
-
-        const {
-            status,
-            resolver_department,
-            response,
-        } = req.body || {};
-
-        const [rows] = await db.query(
-            `SELECT *
-             FROM feedbacks
-             WHERE id = ?
-             LIMIT 1`,
-            [feedbackId]
-        );
-
-        if (!rows || rows.length === 0) {
-            return failure(res, 404, "Feedback not found.");
-        }
-
-        const existing = rows[0];
-
-        await db.query(
-            `UPDATE feedbacks
-             SET status = ?,
-                 resolver_department = ?,
-                 response = ?
-             WHERE id = ?`,
-            [
-                status ?? existing.status,
-                resolver_department ?? existing.resolver_department,
-                response ?? existing.response,
-                feedbackId,
-            ]
-        );
-
-        return success(
-            res,
-            "Feedback updated successfully.",
-            { id: feedbackId }
-        );
-
-    } catch (error) {
-        logger.error("Update feedback status error:", error);
-        return failure(res, 500, "Unable to update feedback.");
-    }
-};
-
-// ==================================================
-// EXPORT CONTROLLER FUNCTIONS
-// ==================================================
+}
 
 module.exports = {
     getFeedbacks,
     createFeedback,
     deleteFeedback,
-    updateFeedbackStatus,
 };
